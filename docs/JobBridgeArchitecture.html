@@ -1,0 +1,916 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>JobBridge — Architecture Document</title>
+<style>
+  :root {
+    --bg:#0f1117; --card:#1a1f2e; --card2:#222840; --border:#2d3452;
+    --text:#e2e8f0; --muted:#8892a4;
+    --blue:#3b82f6; --purple:#8b5cf6; --amber:#f59e0b; --green:#10b981;
+    --orange:#f97316; --cyan:#06b6d4; --pink:#ec4899; --lime:#84cc16; --red:#ef4444;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--text);font-family:'Segoe UI',system-ui,sans-serif;display:flex;min-height:100vh}
+  #sidebar{width:240px;height:100vh;background:var(--card);border-right:1px solid var(--border);position:fixed;top:0;left:0;overflow-y:auto;z-index:100}
+  #sidebar .logo{padding:20px 16px 16px;border-bottom:1px solid var(--border)}
+  #sidebar .logo h2{font-size:16px;font-weight:700;color:#fff}
+  #sidebar .logo p{font-size:11px;color:var(--muted);margin-top:2px}
+  #sidebar nav{padding:12px 8px}
+  .nav-item{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:8px;cursor:pointer;font-size:13px;color:var(--muted);transition:all .15s;margin-bottom:2px;text-decoration:none}
+  .nav-item:hover,.nav-item.active{background:var(--card2);color:#fff}
+  .phase-num{width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;flex-shrink:0}
+  .nav-divider{height:1px;background:var(--border);margin:8px 0}
+  #main{margin-left:240px;flex:1;padding:32px;max-width:1100px}
+  .section{display:none}
+  .section.active{display:block}
+  .phase-header{display:flex;align-items:center;gap:16px;margin-bottom:28px;padding-bottom:20px;border-bottom:1px solid var(--border)}
+  .phase-badge{width:48px;height:48px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0}
+  .phase-header h1{font-size:24px;font-weight:700}
+  .phase-header p{font-size:14px;color:var(--muted);margin-top:3px}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:20px;margin-bottom:20px}
+  .card h3{font-size:15px;font-weight:600;margin-bottom:14px}
+  .card-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .card-grid-3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px}
+  .tag{display:inline-block;padding:2px 8px;border-radius:100px;font-size:11px;font-weight:600;margin:2px}
+  .tag-blue{background:rgba(59,130,246,.15);color:var(--blue)}
+  .tag-purple{background:rgba(139,92,246,.15);color:var(--purple)}
+  .tag-amber{background:rgba(245,158,11,.15);color:var(--amber)}
+  .tag-green{background:rgba(16,185,129,.15);color:var(--green)}
+  .tag-orange{background:rgba(249,115,22,.15);color:var(--orange)}
+  .tag-cyan{background:rgba(6,182,212,.15);color:var(--cyan)}
+  .tag-pink{background:rgba(236,72,153,.15);color:var(--pink)}
+  .tag-lime{background:rgba(132,204,22,.15);color:var(--lime)}
+  .tag-red{background:rgba(239,68,68,.15);color:var(--red)}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th{text-align:left;padding:8px 12px;font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;border-bottom:1px solid var(--border)}
+  td{padding:10px 12px;border-bottom:1px solid rgba(45,52,82,.5);vertical-align:top}
+  tr:last-child td{border-bottom:none}
+  tr:hover td{background:rgba(255,255,255,.02)}
+  .method{display:inline-block;padding:2px 7px;border-radius:4px;font-size:11px;font-weight:700;font-family:monospace}
+  .get{background:rgba(16,185,129,.15);color:var(--green)}
+  .post{background:rgba(59,130,246,.15);color:var(--blue)}
+  .both{background:rgba(139,92,246,.15);color:var(--purple)}
+  pre,code{font-family:'Cascadia Code','Fira Code','Courier New',monospace;font-size:12.5px}
+  pre{background:#0a0d14;border:1px solid var(--border);border-radius:8px;padding:16px;overflow-x:auto;margin:10px 0;line-height:1.6}
+  code{background:rgba(255,255,255,.07);padding:1px 5px;border-radius:3px}
+  .collapsible{cursor:pointer;user-select:none}
+  .collapsible::after{content:' ▼';font-size:10px;opacity:.5}
+  .collapsible.open::after{content:' ▲'}
+  .collapse-body.hidden{display:none}
+  .arch-box{border:2px solid;border-radius:10px;padding:12px 16px;text-align:center;font-size:13px;font-weight:600;min-width:120px}
+  .arch-row{display:flex;justify-content:center;gap:16px;flex-wrap:wrap;margin:12px 0}
+  .arch-arrow{text-align:center;font-size:20px;color:var(--muted);margin:4px 0}
+  .flow-step{display:flex;gap:14px;margin-bottom:14px;align-items:flex-start}
+  .flow-num{width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;flex-shrink:0;margin-top:1px}
+  .flow-content{flex:1}
+  .flow-content strong{font-size:14px}
+  .flow-content p{font-size:13px;color:var(--muted);margin-top:3px;line-height:1.5}
+  .timeline{position:relative;padding-left:28px}
+  .timeline::before{content:'';position:absolute;left:9px;top:0;bottom:0;width:2px;background:var(--border)}
+  .tl-item{position:relative;margin-bottom:20px}
+  .tl-dot{position:absolute;left:-23px;width:14px;height:14px;border-radius:50%;top:3px;border:2px solid var(--bg)}
+  .tl-item h4{font-size:14px;font-weight:600}
+  .tl-item p{font-size:13px;color:var(--muted);margin-top:3px}
+  .field-row{display:flex;gap:10px;padding:6px 0;border-bottom:1px solid rgba(45,52,82,.4);font-size:12.5px;align-items:center}
+  .field-row:last-child{border-bottom:none}
+  .field-name{font-family:monospace;color:#e2e8f0;min-width:160px}
+  .field-type{font-size:11px;color:var(--cyan);min-width:80px}
+  .field-note{color:var(--muted);font-size:12px}
+  .pk{font-size:9px;background:rgba(245,158,11,.2);color:var(--amber);padding:1px 5px;border-radius:3px;font-weight:700}
+  .fk{font-size:9px;background:rgba(139,92,246,.2);color:var(--purple);padding:1px 5px;border-radius:3px;font-weight:700}
+  .done{color:var(--green)} .warn{color:var(--amber)} .todo{color:var(--red)}
+  ::-webkit-scrollbar{width:5px}
+  ::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
+  #menu-btn{display:none;position:fixed;top:12px;left:12px;z-index:200;background:var(--card);border:1px solid var(--border);border-radius:8px;padding:8px 10px;cursor:pointer;color:var(--text);font-size:18px}
+  @media(max-width:900px){#menu-btn{display:block}#sidebar{transform:translateX(-100%);transition:transform .2s}#sidebar.open{transform:translateX(0)}#main{margin-left:0}.card-grid,.card-grid-3{grid-template-columns:1fr}}
+
+  /* ── Goal Modals ─────────────────────────────────────────── */
+  .goal-modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:500;align-items:center;justify-content:center;padding:20px}
+  .goal-modal-overlay.open{display:flex}
+  .goal-modal{background:var(--card);border:1px solid var(--border);border-radius:16px;width:100%;max-width:680px;max-height:88vh;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 24px 64px rgba(0,0,0,.6)}
+  .goal-modal-head{display:flex;align-items:center;justify-content:space-between;padding:20px 24px;border-bottom:1px solid var(--border);flex-shrink:0}
+  .goal-modal-head h2{font-size:16px;font-weight:700;color:#fff}
+  .close-btn{background:none;border:none;color:var(--muted);font-size:18px;cursor:pointer;padding:4px 8px;border-radius:6px;line-height:1;transition:all .15s}
+  .close-btn:hover{color:#fff;background:rgba(255,255,255,.08)}
+  .gtabs{display:flex;gap:2px;padding:12px 16px 0;border-bottom:1px solid var(--border);flex-shrink:0;background:var(--card)}
+  .gtab{padding:8px 16px;font-size:12px;font-weight:600;color:var(--muted);border-radius:8px 8px 0 0;cursor:pointer;border:1px solid transparent;border-bottom:none;margin-bottom:-1px;transition:all .15s}
+  .gtab:hover{color:var(--text)}
+  .gtab.active{color:#fff;background:var(--card2);border-color:var(--border);border-bottom-color:var(--card2)}
+  .gtab-body{display:none;padding:20px 24px;overflow-y:auto;flex:1}
+  .gtab-body.active{display:block}
+  .goal-section{margin-bottom:20px}
+  .goal-section h4{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin-bottom:10px;padding-bottom:6px;border-bottom:1px solid rgba(45,52,82,.5)}
+  .goal-item{display:flex;gap:10px;margin-bottom:10px;font-size:13px;line-height:1.65;color:var(--muted)}
+  .gi-dot{width:7px;height:7px;border-radius:50%;flex-shrink:0;margin-top:6px}
+  .goal-badge{display:inline-block;padding:3px 10px;border-radius:4px;font-size:10px;font-weight:700;margin-bottom:10px;letter-spacing:.04em}
+  .sc-row{display:flex;align-items:flex-start;gap:12px;padding:10px 0;border-bottom:1px solid rgba(45,52,82,.5);font-size:13px;color:var(--muted);line-height:1.6}
+  .sc-row:last-child{border-bottom:none}
+  .sc-check{color:var(--green);flex-shrink:0;font-size:15px;margin-top:1px;font-weight:700}
+  .tl-item.clickable{cursor:pointer;padding:6px 8px 6px 4px;margin-left:-4px;border-radius:8px;transition:background .15s}
+  .tl-item.clickable:hover{background:rgba(255,255,255,.045)}
+  .explore-hint{font-size:11px;color:var(--blue);margin-top:4px;opacity:0;transition:opacity .15s}
+  .tl-item.clickable:hover .explore-hint{opacity:1}
+</style>
+</head>
+<body>
+
+<button id="menu-btn" onclick="document.getElementById('sidebar').classList.toggle('open')">&#9776;</button>
+
+<aside id="sidebar">
+  <div class="logo">
+    <h2>&#127756; JobBridge</h2>
+    <p>Architecture Document v0.1 &bull; Planning Stage &bull; Kigali, Rwanda</p>
+  </div>
+  <nav>
+    <div style="padding:6px 12px;font-size:10px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.08em;margin-top:4px">SDLC Phases</div>
+    <a class="nav-item active" onclick="show('s1',this)"><span class="phase-num" style="background:rgba(59,130,246,.2);color:var(--blue)">1</span>Planning</a>
+    <a class="nav-item" onclick="show('s2',this)"><span class="phase-num" style="background:rgba(16,185,129,.2);color:var(--green)">2</span>Requirements</a>
+    <a class="nav-item" onclick="show('s3',this)"><span class="phase-num" style="background:rgba(139,92,246,.2);color:var(--purple)">3</span>System Design</a>
+    <a class="nav-item" onclick="show('s4',this)"><span class="phase-num" style="background:rgba(245,158,11,.2);color:var(--amber)">4</span>Implementation</a>
+    <a class="nav-item" onclick="show('s5',this)"><span class="phase-num" style="background:rgba(6,182,212,.2);color:var(--cyan)">5</span>Testing</a>
+    <a class="nav-item" onclick="show('s6',this)"><span class="phase-num" style="background:rgba(249,115,22,.2);color:var(--orange)">6</span>Deployment</a>
+    <a class="nav-item" onclick="show('s7',this)"><span class="phase-num" style="background:rgba(236,72,153,.2);color:var(--pink)">7</span>Maintenance</a>
+    <div class="nav-divider"></div>
+    <div style="padding:6px 12px;font-size:10px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.08em">Quick Reference</div>
+    <a class="nav-item" onclick="show('s_api',this)"><span class="phase-num" style="background:rgba(132,204,22,.2);color:var(--lime)">&#9889;</span>API Reference</a>
+    <a class="nav-item" onclick="show('s_db',this)"><span class="phase-num" style="background:rgba(239,68,68,.2);color:var(--red)">&#128451;</span>Data Model</a>
+    <a class="nav-item" onclick="show('s_flows',this)"><span class="phase-num" style="background:rgba(236,72,153,.2);color:var(--pink)">&#128100;</span>User Flows</a>
+  </nav>
+</aside>
+
+<main id="main">
+
+<!-- ══════════════════════════════════════════════
+     PHASE 1 — PLANNING
+══════════════════════════════════════════════ -->
+<section id="s1" class="section active">
+  <div class="phase-header">
+    <div class="phase-badge" style="background:rgba(59,130,246,.15)">&#128203;</div>
+    <div><h1>Phase 1 &mdash; Planning</h1><p>Project scope, source priority, stakeholders, and the link-back policy</p></div>
+  </div>
+
+  <div class="card">
+    <h3>&#127919; Project Overview</h3>
+    <p style="font-size:14px;line-height:1.75;color:var(--muted)">
+      <strong style="color:var(--text)">JobBridge</strong> aggregates UN, NGO, and humanitarian job postings relevant to
+      <strong style="color:var(--blue)">Rwanda</strong> into one lightweight listing site. It does not mirror or scrape
+      full postings &mdash; it calls official APIs where they exist, shows a
+      <strong style="color:var(--text)">short entry</strong> (title, organisation, closing date), and always
+      <strong style="color:var(--blue)">links back</strong> to the original posting, respecting the content ownership
+      of the organisation that posted the job.
+    </p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">
+      <span class="tag tag-blue">Python 3</span><span class="tag tag-green">ReliefWeb API (official)</span>
+      <span class="tag tag-amber">Untalent API (2020, to recheck)</span><span class="tag tag-purple">SQLite</span>
+      <span class="tag tag-cyan">Scheduled fetch (cron / APScheduler)</span>
+      <span class="tag tag-orange">Impactpool &mdash; link-out only</span>
+      <span class="tag tag-pink">Devex &mdash; link-out only</span>
+      <span class="tag tag-lime">Bitwarden (key storage)</span>
+    </div>
+    <p style="font-size:12px;color:var(--muted);margin-top:14px">
+      Based on <code>docs/JobBridge How to Collect the Job Data.pdf</code> (checked 3 Dec 2026) and
+      <code>docs/UN job sites in Rwanda.docx</code>.
+    </p>
+  </div>
+
+  <div class="card-grid">
+    <div class="card" style="margin-bottom:0">
+      <h3>&#127919; Sources, in Priority Order</h3>
+      <div class="timeline">
+        <div class="tl-item clickable" onclick="openGoal('reliefweb')"><div class="tl-dot" style="background:var(--green)"></div><h4>1. ReliefWeb</h4><p>Official API with an approved appname &mdash; ready to start</p><div class="explore-hint">&#8594; click to explore</div></div>
+        <div class="tl-item clickable" onclick="openGoal('untalent')"><div class="tl-dot" style="background:var(--amber)"></div><h4>2. Untalent</h4><p>Public API from 2020 &mdash; needs a fresh check before relying on it</p><div class="explore-hint">&#8594; click to explore</div></div>
+        <div class="tl-item clickable" onclick="openGoal('impactpool')"><div class="tl-dot" style="background:var(--orange)"></div><h4>3. Impactpool</h4><p>Employer-only feed &mdash; ask permission, link out for now</p><div class="explore-hint">&#8594; click to explore</div></div>
+        <div class="tl-item clickable" onclick="openGoal('devex')"><div class="tl-dot" style="background:var(--red)"></div><h4>4. Devex</h4><p>No official feed found &mdash; link out for now</p><div class="explore-hint">&#8594; click to explore</div></div>
+      </div>
+    </div>
+    <div class="card" style="margin-bottom:0">
+      <h3>&#128101; Stakeholders</h3>
+      <div style="font-size:13px;line-height:1.8">
+        <div style="padding:10px 0;border-bottom:1px solid var(--border)"><strong>David (Owner)</strong><p style="color:var(--muted)">Requests the ReliefWeb appname under his own email, owns it and any keys in Bitwarden, reviews AI-written code before merge</p></div>
+        <div style="padding:10px 0;border-bottom:1px solid var(--border)"><strong>Job seekers in Rwanda</strong><p style="color:var(--muted)">Browse short entries on JobBridge, click through to the original posting to apply</p></div>
+        <div style="padding:10px 0"><strong>Source organisations</strong><p style="color:var(--muted)">ReliefWeb, Untalent, Impactpool, Devex &mdash; retain ownership of posting content; JobBridge must respect each platform's terms</p></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:16px">
+    <h3>&#128279; Division of Responsibility</h3>
+    <div class="card-grid">
+      <div style="background:rgba(245,158,11,.07);border:1px solid rgba(245,158,11,.2);border-radius:8px;padding:14px">
+        <div style="font-size:11px;color:var(--amber);font-weight:700;margin-bottom:6px">ORIGINAL SOURCES HANDLE</div>
+        <p style="font-size:13px;color:var(--muted)">Full job descriptions, applications, candidate data, and ownership of the posting content</p>
+      </div>
+      <div style="background:rgba(59,130,246,.07);border:1px solid rgba(59,130,246,.2);border-radius:8px;padding:14px">
+        <div style="font-size:11px;color:var(--blue);font-weight:700;margin-bottom:6px">JOBBRIDGE HANDLES</div>
+        <p style="font-size:13px;color:var(--muted)">Scheduled fetch, short-entry display, cross-source dedup, and routing every click back to the original posting</p>
+      </div>
+    </div>
+    <p style="font-size:13px;color:var(--muted);margin-top:12px;line-height:1.7">
+      <strong style="color:var(--amber)">No permission, no storage:</strong> Impactpool and Devex have no approved
+      aggregator feed yet, so until they respond to a permission request, JobBridge only shows an outbound link to
+      their search pages &mdash; it never stores or displays their listings.
+    </p>
+  </div>
+</section>
+
+
+<!-- ══════════════════════════════════════════════
+     PHASE 2 — REQUIREMENTS
+══════════════════════════════════════════════ -->
+<section id="s2" class="section">
+  <div class="phase-header">
+    <div class="phase-badge" style="background:rgba(16,185,129,.15)">&#128221;</div>
+    <div><h1>Phase 2 &mdash; Requirements Analysis</h1><p>Functional requirements and current status per source</p></div>
+  </div>
+
+  <div class="card">
+    <h3>Functional Requirements &amp; Status</h3>
+    <table>
+      <thead><tr><th>Module</th><th>Requirement</th><th>Status</th></tr></thead>
+      <tbody>
+        <tr><td><span class="tag tag-green">Setup</span></td><td>Request a ReliefWeb appname using David's own email; store in Bitwarden</td><td><span class="todo">&#9744; Not started</span></td></tr>
+        <tr><td><span class="tag tag-green">Fetcher</span></td><td>Call <code>/v2/jobs?appname=...</code>, parse the latest postings</td><td><span class="todo">&#9744; Not built</span></td></tr>
+        <tr><td><span class="tag tag-green">Fetcher</span></td><td>Filter results to Rwanda (exact country parameter TBD from docs)</td><td><span class="todo">&#9744; Not built</span></td></tr>
+        <tr><td><span class="tag tag-green">Storage</span></td><td>Persist title, organisation, closing date, and the ReliefWeb page URL</td><td><span class="todo">&#9744; Not built</span></td></tr>
+        <tr><td><span class="tag tag-blue">Display</span></td><td>Short-entry listing page that always links to the original posting</td><td><span class="todo">&#9744; Not built</span></td></tr>
+        <tr><td><span class="tag tag-amber">Untalent</span></td><td>Verify <code>untalent.org/api/v1/jobs</code> is still live and whether it now needs a key</td><td><span class="warn">&#9888; Needs a check</span></td></tr>
+        <tr><td><span class="tag tag-amber">Untalent</span></td><td>Confirm a Rwanda filter exists, or filter client-side</td><td><span class="warn">&#9888; Needs a check</span></td></tr>
+        <tr><td><span class="tag tag-orange">Impactpool</span></td><td>Read terms of service, then email asking permission for an aggregator that links back</td><td><span class="todo">&#9744; Not started</span></td></tr>
+        <tr><td><span class="tag tag-orange">Impactpool</span></td><td>Until approved: show an outbound link to Impactpool only</td><td><span class="warn">&#9888; Policy in effect</span></td></tr>
+        <tr><td><span class="tag tag-red">Devex</span></td><td>Read terms of service, then email asking permission before collecting anything</td><td><span class="todo">&#9744; Not started</span></td></tr>
+        <tr><td><span class="tag tag-red">Devex</span></td><td>Until approved: show an outbound link to Devex only</td><td><span class="warn">&#9888; Policy in effect</span></td></tr>
+        <tr><td><span class="tag tag-purple">Scheduler</span></td><td>Periodic ReliefWeb fetch job (frequency TBD)</td><td><span class="todo">&#9744; Not built</span></td></tr>
+        <tr><td><span class="tag tag-purple">Dedup</span></td><td>Cross-source duplicate detection once a second source goes live</td><td><span class="todo">&#9744; Not built (needs 2+ live sources)</span></td></tr>
+        <tr><td><span class="tag tag-cyan">Safety</span></td><td>Never show or promote a listing that asks for payment at any stage</td><td><span class="warn">&#9888; Ongoing policy</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card-grid">
+    <div class="card" style="margin-bottom:0">
+      <h3>Non-Functional Requirements</h3>
+      <div style="font-size:13px;line-height:1.8;color:var(--muted)">
+        <div style="padding:6px 0;border-bottom:1px solid var(--border)">&#128279; <strong style="color:var(--text)">Link back, always:</strong> short entry only, never a full copy of a posting</div>
+        <div style="padding:6px 0;border-bottom:1px solid var(--border)">&#128273; <strong style="color:var(--text)">Ownership:</strong> David owns the ReliefWeb appname and any API keys, stored in Bitwarden only</div>
+        <div style="padding:6px 0;border-bottom:1px solid var(--border)">&#128683; <strong style="color:var(--text)">No secrets in git:</strong> keys never committed to GitHub</div>
+        <div style="padding:6px 0;border-bottom:1px solid var(--border)">&#9989; <strong style="color:var(--text)">Official route first:</strong> scrape only after reading terms or getting permission, at low volume</div>
+        <div style="padding:6px 0">&#129302; <strong style="color:var(--text)">AI-written code allowed</strong>, with David reviewing before merge</div>
+      </div>
+    </div>
+    <div class="card" style="margin-bottom:0">
+      <h3>Constraints &amp; Dependencies</h3>
+      <div style="font-size:13px;line-height:1.8;color:var(--muted)">
+        <div style="padding:6px 0;border-bottom:1px solid var(--border)">&#9888; <strong style="color:var(--amber)">ReliefWeb appname</strong> not yet requested &mdash; blocks the one "ready to start" fetcher</div>
+        <div style="padding:6px 0;border-bottom:1px solid var(--border)">&#9888; <strong style="color:var(--amber)">Untalent's 2020 API</strong> status is unconfirmed &mdash; may now require a key, or may no longer exist</div>
+        <div style="padding:6px 0;border-bottom:1px solid var(--border)">&#9888; <strong style="color:var(--amber)">Impactpool's official feed</strong> is employer-only (Recruit/Atom) &mdash; not usable for aggregation</div>
+        <div style="padding:6px 0">&#9888; <strong style="color:var(--amber)">Devex has no official feed</strong> at all &mdash; only unofficial, unverified scrapers exist</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+
+<!-- ══════════════════════════════════════════════
+     PHASE 3 — SYSTEM DESIGN
+══════════════════════════════════════════════ -->
+<section id="s3" class="section">
+  <div class="phase-header">
+    <div class="phase-badge" style="background:rgba(139,92,246,.15)">&#127959;</div>
+    <div><h1>Phase 3 &mdash; System Design</h1><p>Proposed architecture, module map, and key design decisions</p></div>
+  </div>
+
+  <div class="card">
+    <h3>Proposed Architecture Diagram</h3>
+    <div style="background:#0a0d14;border-radius:10px;padding:24px;overflow-x:auto">
+      <div class="arch-row">
+        <div class="arch-box" style="border-color:var(--green);color:var(--green)">&#9989; ReliefWeb API<br/><small style="font-weight:400;color:var(--muted)">official, appname</small></div>
+        <div class="arch-box" style="border-color:var(--amber);color:var(--amber)">&#10067; Untalent API<br/><small style="font-weight:400;color:var(--muted)">2020, to recheck</small></div>
+        <div class="arch-box" style="border-color:var(--muted);color:var(--muted)">&#128279; Impactpool<br/><small style="font-weight:400;color:var(--muted)">link-out only</small></div>
+        <div class="arch-box" style="border-color:var(--muted);color:var(--muted)">&#128279; Devex<br/><small style="font-weight:400;color:var(--muted)">link-out only</small></div>
+      </div>
+      <div class="arch-arrow">&#8595;</div>
+      <div class="arch-row">
+        <div class="arch-box" style="border-color:var(--blue);color:var(--blue);min-width:500px;background:rgba(59,130,246,.04)">
+          <div style="font-size:15px;margin-bottom:12px">&#128296; Fetcher / Aggregator &mdash; Python scripts (proposed)</div>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center;font-size:12px">
+            <span style="background:rgba(16,185,129,.15);color:var(--green);padding:4px 10px;border-radius:6px">ReliefWeb Fetcher</span>
+            <span style="background:rgba(245,158,11,.15);color:var(--amber);padding:4px 10px;border-radius:6px">Untalent Fetcher (pending)</span>
+            <span style="background:rgba(139,92,246,.15);color:var(--purple);padding:4px 10px;border-radius:6px">Normalizer</span>
+            <span style="background:rgba(6,182,212,.15);color:var(--cyan);padding:4px 10px;border-radius:6px">Dedup</span>
+          </div>
+        </div>
+      </div>
+      <div class="arch-arrow">&#8595;</div>
+      <div class="arch-row">
+        <div class="arch-box" style="border-color:var(--red);color:var(--red)">&#128451; SQLite &mdash; jobs.db<br/><small style="font-weight:400;color:var(--muted)">jobs &bull; sources &bull; fetch_log</small></div>
+        <div class="arch-box" style="border-color:var(--lime);color:var(--lime)">&#9200; Scheduler<br/><small style="font-weight:400;color:var(--muted)">periodic fetch (proposed)</small></div>
+      </div>
+      <div class="arch-arrow">&#8595;</div>
+      <div class="arch-row">
+        <div class="arch-box" style="border-color:var(--cyan);color:var(--cyan);min-width:300px">&#127760; Web listing app<br/><small style="font-weight:400;color:var(--muted)">short entries + link-back buttons</small></div>
+      </div>
+      <div class="arch-arrow">&#8595;</div>
+      <div class="arch-row">
+        <div class="arch-box" style="border-color:var(--muted);color:var(--muted)">Job seeker in Rwanda<br/><small style="font-weight:400">clicks through to the original posting</small></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Module Map (proposed)</h3>
+    <table>
+      <thead><tr><th>Module</th><th>File</th><th>Responsibility</th><th>Key Dependency</th></tr></thead>
+      <tbody>
+        <tr><td><span class="tag tag-blue">Core</span></td><td><code>app.py</code></td><td>Serves the job listing pages, search/filter by source &amp; keyword</td><td>Flask (or static site generator)</td></tr>
+        <tr><td><span class="tag tag-green">Fetchers</span></td><td><code>fetchers/reliefweb_fetcher.py</code></td><td>Calls ReliefWeb API with the appname, filters Rwanda, normalizes fields</td><td>requests</td></tr>
+        <tr><td><span class="tag tag-amber">Fetchers</span></td><td><code>fetchers/untalent_fetcher.py</code></td><td>Calls Untalent API once rechecked (blocked until confirmed)</td><td>requests</td></tr>
+        <tr><td><span class="tag tag-purple">Core</span></td><td><code>normalizer.py</code></td><td>Maps each source's fields onto one common job schema</td><td>&mdash;</td></tr>
+        <tr><td><span class="tag tag-purple">Core</span></td><td><code>database.py</code></td><td>SQLite models: <code>jobs</code>, <code>sources</code>, <code>fetch_log</code></td><td>SQLAlchemy</td></tr>
+        <tr><td><span class="tag tag-lime">Scheduler</span></td><td><code>scheduler.py</code></td><td>Triggers the ReliefWeb fetch on a schedule</td><td>APScheduler / cron</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h3>Key Design Decisions</h3>
+    <div class="card-grid">
+      <div style="background:var(--card2);border-radius:8px;padding:14px">
+        <div style="font-size:11px;color:var(--green);font-weight:700;margin-bottom:6px">WHY RELIEFWEB FIRST?</div>
+        <p style="font-size:13px;color:var(--muted)">UN-operated (OCHA), free, and officially allows automation with an approved appname &mdash; the safest source to build against first.</p>
+      </div>
+      <div style="background:var(--card2);border-radius:8px;padding:14px">
+        <div style="font-size:11px;color:var(--blue);font-weight:700;margin-bottom:6px">WHY LINK-BACK ONLY, NEVER FULL TEXT?</div>
+        <p style="font-size:13px;color:var(--muted)">Posting content belongs to the organisation that posted it. API terms ask users to respect that &mdash; a short entry plus a link preserves compliance and avoids takedown risk.</p>
+      </div>
+      <div style="background:var(--card2);border-radius:8px;padding:14px">
+        <div style="font-size:11px;color:var(--purple);font-weight:700;margin-bottom:6px">WHY SQLITE?</div>
+        <p style="font-size:13px;color:var(--muted)">Small, single-aggregator scale with one periodic write job. Zero-config, single-file, easy to back up.</p>
+      </div>
+      <div style="background:var(--card2);border-radius:8px;padding:14px">
+        <div style="font-size:11px;color:var(--orange);font-weight:700;margin-bottom:6px">WHY LINK-OUT FOR IMPACTPOOL/DEVEX?</div>
+        <p style="font-size:13px;color:var(--muted)">Neither has an aggregator-friendly feed, and neither's terms of service have been reviewed yet &mdash; linking out avoids unauthorized scraping until permission is granted.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+
+<!-- ══════════════════════════════════════════════
+     PHASE 4 — IMPLEMENTATION
+══════════════════════════════════════════════ -->
+<section id="s4" class="section">
+  <div class="phase-header">
+    <div class="phase-badge" style="background:rgba(245,158,11,.15)">&#9881;</div>
+    <div><h1>Phase 4 &mdash; Implementation</h1><p>Proposed file structure &mdash; nothing below is built yet</p></div>
+  </div>
+
+  <div class="card">
+    <h3>Proposed File Structure</h3>
+    <pre>
+Jobridge/
+&#9500;&#9472;&#9472; jobbridge/
+&#9474;   &#9500;&#9472;&#9472; app.py                   &#8592; proposed: serves listing pages
+&#9474;   &#9500;&#9472;&#9472; database.py              &#8592; proposed: SQLite models (jobs, sources, fetch_log)
+&#9474;   &#9500;&#9472;&#9472; normalizer.py            &#8592; proposed: common job schema mapper
+&#9474;   &#9500;&#9472;&#9472; scheduler.py             &#8592; proposed: periodic fetch trigger
+&#9474;   &#9500;&#9472;&#9472; fetchers/
+&#9474;   &#9474;   &#9500;&#9472;&#9472; reliefweb_fetcher.py &#8592; proposed: official API, build this first
+&#9474;   &#9474;   &#9492;&#9472;&#9472; untalent_fetcher.py  &#8592; proposed: blocked on API recheck
+&#9474;   &#9500;&#9472;&#9472; .env                     &#8592; RELIEFWEB_APPNAME (never committed)
+&#9474;   &#9500;&#9472;&#9472; instance/jobbridge.db    &#8592; SQLite database file
+&#9474;   &#9492;&#9472;&#9472; templates/
+&#9474;       &#9492;&#9472;&#9472; listings.html         &#8592; short-entry cards + link-back buttons
+&#9492;&#9472;&#9472; docs/
+    &#9500;&#9472;&#9472; JobBridge How to Collect the Job Data.pdf
+    &#9500;&#9472;&#9472; UN job sites in Rwanda.docx
+    &#9492;&#9472;&#9472; JobBridgeArchitecture.html  &#8592; this file</pre>
+  </div>
+
+  <div class="card">
+    <h3 class="collapsible open" onclick="tc(this)">&#9989; ReliefWeb Fetch Algorithm (proposed)</h3>
+    <div class="collapse-body">
+      <div class="flow-step"><div class="flow-num" style="background:rgba(16,185,129,.2);color:var(--green)">1</div><div class="flow-content"><strong>Request an appname</strong><p>Ask ReliefWeb for one using David's own email, so he owns it. Every API URL needs it as a query parameter.</p></div></div>
+      <div class="flow-step"><div class="flow-num" style="background:rgba(16,185,129,.2);color:var(--green)">2</div><div class="flow-content"><strong>Call the jobs endpoint</strong><p><code>https://api.reliefweb.int/v2/jobs?appname=YOURAPPNAME</code> returns the latest 10 jobs by default, classified by type, category, location, and requirements.</p></div></div>
+      <div class="flow-step"><div class="flow-num" style="background:rgba(16,185,129,.2);color:var(--green)">3</div><div class="flow-content"><strong>Filter on Rwanda</strong><p>List requests accept parameters; a POST with a JSON body is allowed. Exact country filter and field names are confirmed from ReliefWeb's docs when the script is written.</p></div></div>
+      <div class="flow-step"><div class="flow-num" style="background:rgba(16,185,129,.2);color:var(--green)">4</div><div class="flow-content"><strong>Store and link back</strong><p>Save title, organisation, closing date, and the ReliefWeb page address. Render a short entry and send visitors to the original posting.</p></div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3 class="collapsible open" onclick="tc(this)">&#10067; Untalent Recheck Checklist</h3>
+    <div class="collapse-body">
+      <div class="flow-step"><div class="flow-num" style="background:rgba(245,158,11,.2);color:var(--amber)">1</div><div class="flow-content"><strong>Confirm the API still exists</strong><p>Check whether <code>untalent.org/api/v1/jobs?page=1</code> is still live, and whether it now requires a key (the founder said keys were "coming later" in 2020).</p></div></div>
+      <div class="flow-step"><div class="flow-num" style="background:rgba(245,158,11,.2);color:var(--amber)">2</div><div class="flow-content"><strong>Confirm a Rwanda filter</strong><p>Check if one exists server-side, or plan to filter client-side after fetching.</p></div></div>
+      <div class="flow-step"><div class="flow-num" style="background:rgba(245,158,11,.2);color:var(--amber)">3</div><div class="flow-content"><strong>Confirm JSON/RSS availability</strong><p>No current page confirms a feed today &mdash; verify before building the fetcher.</p></div></div>
+      <div class="flow-step"><div class="flow-num" style="background:rgba(245,158,11,.2);color:var(--amber)">4</div><div class="flow-content"><strong>Honor the 2020 condition</strong><p>Free to use on one condition: always send people to the job's page on Untalent.</p></div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3 class="collapsible open" onclick="tc(this)">&#128231; Impactpool / Devex Permission Process</h3>
+    <div class="collapse-body">
+      <div class="flow-step"><div class="flow-num" style="background:rgba(249,115,22,.2);color:var(--orange)">1</div><div class="flow-content"><strong>Read the terms of service</strong><p>Neither platform's ToS has been reviewed yet &mdash; do this before any further step.</p></div></div>
+      <div class="flow-step"><div class="flow-num" style="background:rgba(249,115,22,.2);color:var(--orange)">2</div><div class="flow-content"><strong>Email asking permission</strong><p>Ask whether an aggregator that always links back to the original posting may use their listings.</p></div></div>
+      <div class="flow-step"><div class="flow-num" style="background:rgba(249,115,22,.2);color:var(--orange)">3</div><div class="flow-content"><strong>Link out only until approved</strong><p>JobBridge shows an outbound link to their search pages &mdash; no stored or displayed listings.</p></div></div>
+      <div class="flow-step"><div class="flow-num" style="background:rgba(249,115,22,.2);color:var(--orange)">4</div><div class="flow-content"><strong>If approved</strong><p>Build an official fetcher and update the status table in Phase 2 of this document.</p></div></div>
+    </div>
+  </div>
+</section>
+
+
+<!-- ══════════════════════════════════════════════
+     PHASE 5 — TESTING
+══════════════════════════════════════════════ -->
+<section id="s5" class="section">
+  <div class="phase-header">
+    <div class="phase-badge" style="background:rgba(6,182,212,.15)">&#129514;</div>
+    <div><h1>Phase 5 &mdash; Testing</h1><p>Planned test scenarios &mdash; to run once Phase 4 is built</p></div>
+  </div>
+
+  <div class="card">
+    <h3>Planned Test Scenarios</h3>
+    <table>
+      <thead><tr><th>Feature</th><th>Test Action</th><th>Expected Result</th></tr></thead>
+      <tbody>
+        <tr><td>ReliefWeb fetch</td><td>Call the endpoint with the approved appname</td><td>Returns latest jobs JSON, no auth error</td></tr>
+        <tr><td>Rwanda filter</td><td>Apply the confirmed country parameter</td><td>Only Rwanda-tagged postings are returned</td></tr>
+        <tr><td>Storage</td><td>Run the fetcher twice in a row</td><td>No duplicate rows for the same job id</td></tr>
+        <tr><td>Display</td><td>Open the listing page</td><td>Each card shows title/organisation/closing date + a "View original posting" link, no full description text</td></tr>
+        <tr><td>Link-back</td><td>Click through from a card</td><td>Lands on the exact ReliefWeb job page, never a JobBridge copy</td></tr>
+        <tr><td>Payment-scam filter</td><td>Seed a listing containing "pay to apply" language</td><td>Listing is suppressed and flagged for review</td></tr>
+        <tr><td>Untalent fallback</td><td>Simulate a 404 / auth error from Untalent</td><td>Fetcher logs the failure and skips gracefully; scheduler does not crash</td></tr>
+        <tr><td>Impactpool / Devex</td><td>Visit their sections on the site</td><td>Only an outbound link is shown &mdash; no stored data</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h3>Open Questions &amp; Risks</h3>
+    <table>
+      <thead><tr><th>Topic</th><th>Open Question</th><th>Resolve By</th></tr></thead>
+      <tbody>
+        <tr><td>ReliefWeb Rwanda filter</td><td>Exact country parameter / field name not yet confirmed</td><td>Read ReliefWeb docs when the fetcher script is written</td></tr>
+        <tr><td>Untalent API</td><td>Does the 2020 public API still exist, and does it now need a key?</td><td>Recheck before building <code>untalent_fetcher.py</code></td></tr>
+        <tr><td>Impactpool / Devex permission</td><td>Will either grant an aggregator exception at all?</td><td>Send the permission email; fallback is permanent link-out</td></tr>
+        <tr><td>ReliefWeb API terms</td><td>What exactly counts as "respecting rights" when storing fields?</td><td>Careful re-read of ReliefWeb API terms before storing any field</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+
+<!-- ══════════════════════════════════════════════
+     PHASE 6 — DEPLOYMENT
+══════════════════════════════════════════════ -->
+<section id="s6" class="section">
+  <div class="phase-header">
+    <div class="phase-badge" style="background:rgba(249,115,22,.15)">&#128640;</div>
+    <div><h1>Phase 6 &mdash; Deployment</h1><p>Proposed environment setup and run instructions</p></div>
+  </div>
+
+  <div class="card">
+    <h3>Prerequisites (proposed)</h3>
+    <pre>
+# Python 3.x
+py --version
+
+# Install dependencies once the stack is finalized
+pip install requests python-dotenv flask flask-sqlalchemy apscheduler</pre>
+  </div>
+
+  <div class="card">
+    <h3>Environment Variables &mdash; create <code>jobbridge/.env</code></h3>
+    <pre>
+# ReliefWeb (required for the first fetcher)
+RELIEFWEB_APPNAME=...   # requested by David, under his own email
+
+# Untalent (add once API status is rechecked)
+# UNTALENT_API_KEY=...</pre>
+    <p style="font-size:12px;color:var(--amber);margin-top:10px">&#9888; Keys are owned by David and stored in Bitwarden &mdash; never committed to GitHub.</p>
+  </div>
+
+  <div class="card">
+    <h3>Starting the Server (proposed)</h3>
+    <pre>
+cd jobbridge
+py app.py
+
+# On first run (proposed behaviour):
+#   Creates instance/jobbridge.db
+#   Runs an initial ReliefWeb fetch
+#   Starts the scheduler for periodic refreshes</pre>
+  </div>
+
+  <div class="card">
+    <h3>Proposed URLs &amp; Audience</h3>
+    <table>
+      <thead><tr><th>URL</th><th>Audience</th><th>Page</th></tr></thead>
+      <tbody>
+        <tr><td><code>/</code></td><td>&#127760; Public</td><td>Job listing homepage &mdash; short entries, Rwanda by default</td></tr>
+        <tr><td><code>/jobs?source=reliefweb</code></td><td>&#127760; Public</td><td>Filtered view by source</td></tr>
+        <tr><td><code>/jobs?country=rwanda</code></td><td>&#127760; Public</td><td>Rwanda-only view</td></tr>
+        <tr><td>Impactpool / Devex sections</td><td>&#127760; Public</td><td>Outbound links only &mdash; no stored listings</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+
+<!-- ══════════════════════════════════════════════
+     PHASE 7 — MAINTENANCE
+══════════════════════════════════════════════ -->
+<section id="s7" class="section">
+  <div class="phase-header">
+    <div class="phase-badge" style="background:rgba(236,72,153,.15)">&#128295;</div>
+    <div><h1>Phase 7 &mdash; Maintenance</h1><p>Scheduled tasks, roadmap, and known open items</p></div>
+  </div>
+
+  <div class="card">
+    <h3>&#9200; Automated Tasks (proposed)</h3>
+    <table>
+      <thead><tr><th>Task ID</th><th>Schedule</th><th>What it does</th><th>Requires</th></tr></thead>
+      <tbody>
+        <tr>
+          <td><code>reliefweb_fetch</code></td>
+          <td>Periodic (frequency TBD)</td>
+          <td>Calls the ReliefWeb API with the appname, filters to Rwanda, upserts into the <code>jobs</code> table</td>
+          <td><code>RELIEFWEB_APPNAME</code></td>
+        </tr>
+      </tbody>
+    </table>
+    <p style="font-size:12px;color:var(--muted);margin-top:10px">&#9888; Only fires while the fetch process/host is running &mdash; hosting choice to be decided once the stack is finalized.</p>
+  </div>
+
+  <div class="card">
+    <h3>Future Roadmap</h3>
+    <table>
+      <thead><tr><th>Feature</th><th>Priority</th><th>What it needs</th></tr></thead>
+      <tbody>
+        <tr><td>Untalent integration</td><td><span class="tag tag-red">High</span></td><td>Recheck API/key status, confirm Rwanda filter, implement fetcher</td></tr>
+        <tr><td>Impactpool official integration</td><td><span class="tag tag-amber">Medium</span></td><td>Read ToS, email permission request, wait for reply</td></tr>
+        <tr><td>Devex official integration</td><td><span class="tag tag-amber">Medium</span></td><td>Read ToS, email permission request, wait for reply</td></tr>
+        <tr><td>Cross-source deduplication</td><td><span class="tag tag-amber">Medium</span></td><td>Only meaningful once 2+ sources are live</td></tr>
+        <tr><td>Admin dashboard for fetch logs</td><td><span class="tag tag-lime">Low</span></td><td>Visibility into fetch failures / successes</td></tr>
+        <tr><td>Low-volume scraping etiquette</td><td><span class="tag tag-lime">Low</span></td><td>Only relevant if scraping is ever approved for Impactpool/Devex</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h3>&#9888; Known Open Items</h3>
+    <table>
+      <thead><tr><th>Topic</th><th>Issue</th><th>Status</th></tr></thead>
+      <tbody>
+        <tr><td>ReliefWeb appname</td><td>Not yet requested</td><td><span class="todo">&#9744; Action needed (David)</span></td></tr>
+        <tr><td>ReliefWeb Rwanda filter</td><td>Exact param/field names not yet confirmed</td><td><span class="warn">&#9888; Needs doc review</span></td></tr>
+        <tr><td>Untalent API</td><td>2020 public API unconfirmed to still exist or be keyless</td><td><span class="warn">&#9888; Needs a check</span></td></tr>
+        <tr><td>Impactpool</td><td>Official feed is employer-only, not an aggregator feed</td><td><span class="warn">&#9888; Link out for now</span></td></tr>
+        <tr><td>Devex</td><td>No official feed found at all</td><td><span class="warn">&#9888; Link out for now</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+
+<!-- ══════════════════════════════════════════════
+     API REFERENCE
+══════════════════════════════════════════════ -->
+<section id="s_api" class="section">
+  <div class="phase-header">
+    <div class="phase-badge" style="background:rgba(132,204,22,.15)">&#9889;</div>
+    <div><h1>API Reference</h1><p>Proposed routes &mdash; none of these exist yet, this documents the intended shape once Phase 4 is built</p></div>
+  </div>
+
+  <div class="card">
+    <h3>Public Pages (GET, proposed)</h3>
+    <table>
+      <thead><tr><th>Method</th><th>Path</th><th>Description</th><th>Module</th></tr></thead>
+      <tbody>
+        <tr><td><span class="method get">GET</span></td><td><code>/</code></td><td>Job listing homepage &bull; default: Rwanda, all sources</td><td><span class="tag tag-blue">Core</span></td></tr>
+        <tr><td><span class="method get">GET</span></td><td><code>/jobs</code></td><td>Filtered / search listing &bull; <code>?source=&amp;country=&amp;q=</code></td><td><span class="tag tag-blue">Core</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h3>Admin / Internal JSON API (proposed, requires auth once built)</h3>
+    <table>
+      <thead><tr><th>Method</th><th>Path</th><th>Returns</th><th>Audience</th></tr></thead>
+      <tbody>
+        <tr><td><span class="method get">GET</span></td><td><code>/api/fetch-log</code></td><td>Recent fetch runs per source, success/failure</td><td>David only</td></tr>
+        <tr><td><span class="method post">POST</span></td><td><code>/api/fetch/reliefweb</code></td><td>Manually triggers a ReliefWeb fetch</td><td>David only</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h3>External Sources Called (not JobBridge's own API)</h3>
+    <table>
+      <thead><tr><th>Source</th><th>Endpoint</th><th>Auth</th></tr></thead>
+      <tbody>
+        <tr><td>ReliefWeb</td><td><code>https://api.reliefweb.int/v2/jobs?appname=...</code></td><td>Approved <code>appname</code> query parameter</td></tr>
+        <tr><td>Untalent (pending recheck)</td><td><code>untalent.org/api/v1/jobs?page=1</code></td><td>None confirmed as of 2020; may require a key now</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+
+<!-- ══════════════════════════════════════════════
+     DATA MODEL
+══════════════════════════════════════════════ -->
+<section id="s_db" class="section">
+  <div class="phase-header">
+    <div class="phase-badge" style="background:rgba(239,68,68,.15)">&#128451;</div>
+    <div><h1>Data Model</h1><p>Proposed SQLite tables &mdash; not yet created</p></div>
+  </div>
+
+  <div class="card-grid">
+    <div class="card" style="margin-bottom:0">
+      <h3 style="color:var(--blue)">jobs</h3>
+      <div class="field-row"><span class="field-name">id</span><span class="field-type">Integer</span><span class="pk">PK</span></div>
+      <div class="field-row"><span class="field-name">source_id</span><span class="field-type">Integer</span><span class="fk">FK&rarr;sources</span></div>
+      <div class="field-row"><span class="field-name">external_id</span><span class="field-type">String(80)</span><span class="field-note">the source's own job id</span></div>
+      <div class="field-row"><span class="field-name">title</span><span class="field-type">String(200)</span><span class="field-note">required</span></div>
+      <div class="field-row"><span class="field-name">organisation</span><span class="field-type">String(200)</span></div>
+      <div class="field-row"><span class="field-name">country</span><span class="field-type">String(80)</span><span class="field-note">Rwanda by default</span></div>
+      <div class="field-row"><span class="field-name">closing_date</span><span class="field-type">Date</span></div>
+      <div class="field-row"><span class="field-name">source_url</span><span class="field-type">String(400)</span><span class="field-note">link-back target &bull; required</span></div>
+      <div class="field-row"><span class="field-name">fetched_at</span><span class="field-type">DateTime</span></div>
+      <div style="margin-top:8px;font-size:11px;color:var(--muted)">&#8594; never stores full description text, only a short entry</div>
+    </div>
+    <div class="card" style="margin-bottom:0">
+      <h3 style="color:var(--purple)">sources</h3>
+      <div class="field-row"><span class="field-name">id</span><span class="field-type">Integer</span><span class="pk">PK</span></div>
+      <div class="field-row"><span class="field-name">name</span><span class="field-type">String(80)</span><span class="field-note">ReliefWeb / Untalent / Impactpool / Devex</span></div>
+      <div class="field-row"><span class="field-name">status</span><span class="field-type">String(30)</span><span class="field-note">active / needs_check / link_out_only</span></div>
+      <div class="field-row"><span class="field-name">route</span><span class="field-type">String(30)</span><span class="field-note">official_api / link_out</span></div>
+      <div class="field-row"><span class="field-name">notes</span><span class="field-type">String(300)</span></div>
+      <div style="margin-top:8px;font-size:11px;color:var(--muted)">&#8594; jobs, fetch_log (one-to-many)</div>
+    </div>
+    <div class="card" style="margin-bottom:0">
+      <h3 style="color:var(--cyan)">fetch_log</h3>
+      <div class="field-row"><span class="field-name">id</span><span class="field-type">Integer</span><span class="pk">PK</span></div>
+      <div class="field-row"><span class="field-name">source_id</span><span class="field-type">Integer</span><span class="fk">FK&rarr;sources</span></div>
+      <div class="field-row"><span class="field-name">run_at</span><span class="field-type">DateTime</span></div>
+      <div class="field-row"><span class="field-name">jobs_found</span><span class="field-type">Integer</span></div>
+      <div class="field-row"><span class="field-name">success</span><span class="field-type">Boolean</span></div>
+      <div class="field-row"><span class="field-name">error_message</span><span class="field-type">String(400)</span><span class="field-note">nullable</span></div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:16px">
+    <h3>Entity Relationship Diagram (proposed)</h3>
+    <pre style="font-size:12px;line-height:1.9">
+  sources &#9472;&#9472;&#9472; source_id &#9472;&#9472;&#9472;&gt; jobs
+     &#9474;
+     &#9492;&#9472;&#9472;&gt; fetch_log
+          (source_id FK, one run per fetch attempt)</pre>
+  </div>
+</section>
+
+
+<!-- ══════════════════════════════════════════════
+     USER FLOWS
+══════════════════════════════════════════════ -->
+<section id="s_flows" class="section">
+  <div class="phase-header">
+    <div class="phase-badge" style="background:rgba(236,72,153,.15)">&#128100;</div>
+    <div><h1>User Flows</h1><p>Step-by-step journeys &mdash; proposed, for the system once built</p></div>
+  </div>
+
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:20px;font-size:12px;align-items:center">
+    <strong style="color:var(--muted)">Legend:</strong>
+    <span style="background:rgba(132,204,22,.15);color:var(--lime);padding:3px 10px;border-radius:6px">&#9632; Job Seeker</span>
+    <span style="background:rgba(59,130,246,.15);color:var(--blue);padding:3px 10px;border-radius:6px">&#9632; David (Owner)</span>
+    <span style="background:rgba(245,158,11,.15);color:var(--amber);padding:3px 10px;border-radius:6px">&#9632; System / Fetcher</span>
+  </div>
+
+  <!-- Flow 1 -->
+  <div class="card">
+    <h3 class="collapsible open" onclick="tc(this)">&#127760; Flow 1: Job Seeker Browses JobBridge</h3>
+    <div class="collapse-body">
+      <div class="flow-step"><div class="flow-num" style="background:rgba(132,204,22,.2);color:var(--lime)">1</div><div class="flow-content"><strong style="color:var(--lime)">Visitor opens <code>/</code></strong><p>Sees short entries for Rwanda jobs, sourced from ReliefWeb (and later Untalent once rechecked).</p></div></div>
+      <div class="flow-step"><div class="flow-num" style="background:rgba(132,204,22,.2);color:var(--lime)">2</div><div class="flow-content"><strong style="color:var(--lime)">Each card shows title, organisation, closing date</strong><p>No full job description is shown &mdash; only the short entry.</p></div></div>
+      <div class="flow-step"><div class="flow-num" style="background:rgba(132,204,22,.2);color:var(--lime)">3</div><div class="flow-content"><strong style="color:var(--lime)">Visitor clicks "View original posting"</strong><p>Redirected to the exact ReliefWeb job URL to apply &mdash; never a JobBridge copy.</p></div></div>
+    </div>
+  </div>
+
+  <!-- Flow 2 -->
+  <div class="card">
+    <h3 class="collapsible open" onclick="tc(this)">&#9200; Flow 2: Scheduled ReliefWeb Fetch</h3>
+    <div class="collapse-body">
+      <div class="flow-step"><div class="flow-num" style="background:rgba(245,158,11,.2);color:var(--amber)">1</div><div class="flow-content"><strong style="color:var(--amber)">Scheduler fires <code>reliefweb_fetch</code></strong><p>Runs on the periodic schedule decided once the stack is finalized.</p></div></div>
+      <div class="flow-step"><div class="flow-num" style="background:rgba(245,158,11,.2);color:var(--amber)">2</div><div class="flow-content"><strong style="color:var(--amber)">Fetcher calls <code>api.reliefweb.int/v2/jobs?appname=...</code></strong><p>Filtered to Rwanda using the confirmed country parameter.</p></div></div>
+      <div class="flow-step"><div class="flow-num" style="background:rgba(245,158,11,.2);color:var(--amber)">3</div><div class="flow-content"><strong style="color:var(--amber)">Normalizer maps fields, upserts into <code>jobs</code></strong><p>Logs the run to <code>fetch_log</code> (success/failure, jobs found).</p></div></div>
+      <div class="flow-step"><div class="flow-num" style="background:rgba(132,204,22,.2);color:var(--lime)">4</div><div class="flow-content"><strong style="color:var(--lime)">Listing page reflects the new postings</strong><p>On the next page load, visitors see any newly fetched jobs.</p></div></div>
+    </div>
+  </div>
+
+  <!-- Flow 3 -->
+  <div class="card">
+    <h3 class="collapsible open" onclick="tc(this)">&#128273; Flow 3: David Requests &amp; Stores the ReliefWeb Appname</h3>
+    <div class="collapse-body">
+      <div class="flow-step"><div class="flow-num" style="background:rgba(59,130,246,.2);color:var(--blue)">1</div><div class="flow-content"><strong style="color:var(--blue)">David requests an appname</strong><p>Uses his own email so he owns it, per ReliefWeb's API documentation.</p></div></div>
+      <div class="flow-step"><div class="flow-num" style="background:rgba(59,130,246,.2);color:var(--blue)">2</div><div class="flow-content"><strong style="color:var(--blue)">Approval received &rarr; stored in Bitwarden</strong><p>Added as <code>RELIEFWEB_APPNAME</code> in <code>.env</code> locally &mdash; never committed to GitHub.</p></div></div>
+      <div class="flow-step"><div class="flow-num" style="background:rgba(245,158,11,.2);color:var(--amber)">3</div><div class="flow-content"><strong style="color:var(--amber)">Fetcher reads it from the environment at runtime</strong><p>Every API call includes it as a query parameter.</p></div></div>
+    </div>
+  </div>
+
+  <!-- Flow 4 -->
+  <div class="card">
+    <h3 class="collapsible open" onclick="tc(this)">&#128231; Flow 4: Requesting Permission from Impactpool / Devex</h3>
+    <div class="collapse-body">
+      <div class="flow-step"><div class="flow-num" style="background:rgba(59,130,246,.2);color:var(--blue)">1</div><div class="flow-content"><strong style="color:var(--blue)">Team reads the platform's terms of service</strong><p>Neither has been reviewed yet.</p></div></div>
+      <div class="flow-step"><div class="flow-num" style="background:rgba(59,130,246,.2);color:var(--blue)">2</div><div class="flow-content"><strong style="color:var(--blue)">Emails asking permission</strong><p>Whether an aggregator that always links back to the original posting may use their listings.</p></div></div>
+      <div class="flow-step"><div class="flow-num" style="background:rgba(132,204,22,.2);color:var(--lime)">3</div><div class="flow-content"><strong style="color:var(--lime)">Until a reply arrives</strong><p>JobBridge only shows an outbound link to that platform's search page.</p></div></div>
+      <div class="flow-step"><div class="flow-num" style="background:rgba(245,158,11,.2);color:var(--amber)">4</div><div class="flow-content"><strong style="color:var(--amber)">If approved</strong><p>Build an official fetcher and update the Phase 2 status table in this document.</p></div></div>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<!-- ══════════════════════════════════════════════
+     GOAL MODALS — Source Deep-Dives
+══════════════════════════════════════════════ -->
+
+<!-- RELIEFWEB -->
+<div class="goal-modal-overlay" id="gm-reliefweb" onclick="if(event.target===this)closeGoal('reliefweb')">
+  <div class="goal-modal">
+    <div class="goal-modal-head">
+      <div style="display:flex;align-items:center;gap:12px">
+        <div style="width:10px;height:10px;border-radius:50%;background:var(--green);flex-shrink:0"></div>
+        <h2>ReliefWeb</h2>
+      </div>
+      <button class="close-btn" onclick="closeGoal('reliefweb')">&#10005;</button>
+    </div>
+    <div class="gtabs">
+      <div class="gtab active" id="gm-reliefweb-tab-1" onclick="goalTab('reliefweb',1)">Status</div>
+      <div class="gtab" id="gm-reliefweb-tab-2" onclick="goalTab('reliefweb',2)">Plan</div>
+      <div class="gtab" id="gm-reliefweb-tab-3" onclick="goalTab('reliefweb',3)">Rules</div>
+    </div>
+    <div class="gtab-body active" id="gm-reliefweb-body-1">
+      <div class="goal-section">
+        <h4>Order 1 &mdash; Official API with an approved appname</h4>
+        <div class="goal-item"><div class="gi-dot" style="background:var(--green)"></div><span>Status: <strong style="color:var(--text)">Ready to start</strong>. UN-operated by OCHA &mdash; the safest first source.</span></div>
+        <div class="goal-item"><div class="gi-dot" style="background:var(--green)"></div><span>Anyone may use its free API, as long as every request carries an approved appname.</span></div>
+      </div>
+    </div>
+    <div class="gtab-body" id="gm-reliefweb-body-2">
+      <div class="goal-section">
+        <div class="goal-item"><div class="gi-dot" style="background:var(--purple)"></div><span><strong style="color:var(--text)">Request an appname</strong> &mdash; using David's own email, so he owns it. Every API URL needs it as a query parameter.</span></div>
+        <div class="goal-item"><div class="gi-dot" style="background:var(--purple)"></div><span><strong style="color:var(--text)">Call the jobs endpoint</strong> &mdash; <code>https://api.reliefweb.int/v2/jobs?appname=YOURAPPNAME</code> returns the latest 10 jobs by default, classified by type, category, location, and requirements.</span></div>
+        <div class="goal-item"><div class="gi-dot" style="background:var(--purple)"></div><span><strong style="color:var(--text)">Filter on Rwanda</strong> &mdash; list requests accept parameters, and a POST with a JSON body is allowed. Exact filter/field names confirmed when the script is written.</span></div>
+        <div class="goal-item"><div class="gi-dot" style="background:var(--purple)"></div><span><strong style="color:var(--text)">Store and link back</strong> &mdash; save title, organisation, closing date, and the ReliefWeb page address.</span></div>
+      </div>
+    </div>
+    <div class="gtab-body" id="gm-reliefweb-body-3">
+      <div class="sc-row"><span class="sc-check">&#10003;</span><span>Content on ReliefWeb often belongs to the organisation that posted it &mdash; the API terms ask users to respect those rights when reusing it</span></div>
+      <div class="sc-row"><span class="sc-check">&#10003;</span><span>JobBridge shows a short entry and links out &mdash; never a full copy of the posting</span></div>
+    </div>
+  </div>
+</div>
+
+<!-- UNTALENT -->
+<div class="goal-modal-overlay" id="gm-untalent" onclick="if(event.target===this)closeGoal('untalent')">
+  <div class="goal-modal">
+    <div class="goal-modal-head">
+      <div style="display:flex;align-items:center;gap:12px">
+        <div style="width:10px;height:10px;border-radius:50%;background:var(--amber);flex-shrink:0"></div>
+        <h2>Untalent</h2>
+      </div>
+      <button class="close-btn" onclick="closeGoal('untalent')">&#10005;</button>
+    </div>
+    <div class="gtabs">
+      <div class="gtab active" id="gm-untalent-tab-1" onclick="goalTab('untalent',1)">Status</div>
+      <div class="gtab" id="gm-untalent-tab-2" onclick="goalTab('untalent',2)">Plan</div>
+      <div class="gtab" id="gm-untalent-tab-3" onclick="goalTab('untalent',3)">Open Questions</div>
+    </div>
+    <div class="gtab-body active" id="gm-untalent-body-1">
+      <div class="goal-section">
+        <h4>Order 2 &mdash; Public API (2020), to recheck</h4>
+        <div class="goal-item"><div class="gi-dot" style="background:var(--amber)"></div><span>Status: <strong style="color:var(--text)">Needs a check</strong>. Gathers jobs from 62 official sources, including careers.un.org, unicef.org, and unv.org.</span></div>
+      </div>
+    </div>
+    <div class="gtab-body" id="gm-untalent-body-2">
+      <div class="goal-section">
+        <div class="goal-item"><div class="gi-dot" style="background:var(--purple)"></div><span>In 2020 its founder opened a public jobs API at <code>untalent.org/api/v1/jobs?page=1</code>, free to use on one condition: send people to the job's page on Untalent.</span></div>
+        <div class="goal-item"><div class="gi-dot" style="background:var(--purple)"></div><span>He also said API keys would come later, and a reader noted the response had no body text.</span></div>
+      </div>
+    </div>
+    <div class="gtab-body" id="gm-untalent-body-3">
+      <div class="sc-row"><span class="sc-check">&#10003;</span><span>Does the API still exist, and does it now need a key?</span></div>
+      <div class="sc-row"><span class="sc-check">&#10003;</span><span>Does a Rwanda filter exist, or do we filter by location ourselves?</span></div>
+      <div class="sc-row"><span class="sc-check">&#10003;</span><span>Is a JSON or RSS feed offered today? No current page confirms one.</span></div>
+    </div>
+  </div>
+</div>
+
+<!-- IMPACTPOOL -->
+<div class="goal-modal-overlay" id="gm-impactpool" onclick="if(event.target===this)closeGoal('impactpool')">
+  <div class="goal-modal">
+    <div class="goal-modal-head">
+      <div style="display:flex;align-items:center;gap:12px">
+        <div style="width:10px;height:10px;border-radius:50%;background:var(--orange);flex-shrink:0"></div>
+        <h2>Impactpool</h2>
+      </div>
+      <button class="close-btn" onclick="closeGoal('impactpool')">&#10005;</button>
+    </div>
+    <div class="gtabs">
+      <div class="gtab active" id="gm-impactpool-tab-1" onclick="goalTab('impactpool',1)">Status</div>
+      <div class="gtab" id="gm-impactpool-tab-2" onclick="goalTab('impactpool',2)">Plan</div>
+      <div class="gtab" id="gm-impactpool-tab-3" onclick="goalTab('impactpool',3)">Rules</div>
+    </div>
+    <div class="gtab-body active" id="gm-impactpool-body-1">
+      <div class="goal-section">
+        <h4>Order 3 &mdash; Employer feed only; ask permission</h4>
+        <div class="goal-item"><div class="gi-dot" style="background:var(--orange)"></div><span>Status: <strong style="color:var(--text)">Link out for now</strong>. The official feed is built for employers, not for sites like JobBridge.</span></div>
+      </div>
+    </div>
+    <div class="gtab-body" id="gm-impactpool-body-2">
+      <div class="goal-section">
+        <div class="goal-item"><div class="gi-dot" style="background:var(--purple)"></div><span>The Impactpool Recruit feed lets an employer show jobs posted on its own careers page &mdash; an XML Atom link with all of that employer's published, open jobs. Not a feed of every job on the site.</span></div>
+        <div class="goal-item"><div class="gi-dot" style="background:var(--purple)"></div><span>Unofficial scrapers exist (e.g. an Apify actor reading search result pages without a login) &mdash; that shows it's technically possible, not that it's allowed.</span></div>
+      </div>
+    </div>
+    <div class="gtab-body" id="gm-impactpool-body-3">
+      <div class="sc-row"><span class="sc-check">&#10003;</span><span>Read the terms of service, then email Impactpool asking whether an aggregator that always links back may use its listings</span></div>
+      <div class="sc-row"><span class="sc-check">&#10003;</span><span>Until they answer, JobBridge only links to Impactpool</span></div>
+    </div>
+  </div>
+</div>
+
+<!-- DEVEX -->
+<div class="goal-modal-overlay" id="gm-devex" onclick="if(event.target===this)closeGoal('devex')">
+  <div class="goal-modal">
+    <div class="goal-modal-head">
+      <div style="display:flex;align-items:center;gap:12px">
+        <div style="width:10px;height:10px;border-radius:50%;background:var(--red);flex-shrink:0"></div>
+        <h2>Devex</h2>
+      </div>
+      <button class="close-btn" onclick="closeGoal('devex')">&#10005;</button>
+    </div>
+    <div class="gtabs">
+      <div class="gtab active" id="gm-devex-tab-1" onclick="goalTab('devex',1)">Status</div>
+      <div class="gtab" id="gm-devex-tab-2" onclick="goalTab('devex',2)">Plan</div>
+      <div class="gtab" id="gm-devex-tab-3" onclick="goalTab('devex',3)">Rules</div>
+    </div>
+    <div class="gtab-body active" id="gm-devex-body-1">
+      <div class="goal-section">
+        <h4>Order 4 &mdash; No official read feed found</h4>
+        <div class="goal-item"><div class="gi-dot" style="background:var(--red)"></div><span>Status: <strong style="color:var(--text)">Link out for now</strong>. For round one, JobBridge only links to Devex.</span></div>
+      </div>
+    </div>
+    <div class="gtab-body" id="gm-devex-body-2">
+      <div class="goal-section">
+        <div class="goal-item"><div class="gi-dot" style="background:var(--purple)"></div><span>People do collect Devex listings with unofficial tools. Two Apify scrapers read public pages without a login and say they are not affiliated with Devex; one states it does not bypass CAPTCHAs.</span></div>
+        <div class="goal-item"><div class="gi-dot" style="background:var(--purple)"></div><span>A third-party tool is not permission from Devex &mdash; the safe route is the same as Impactpool.</span></div>
+      </div>
+    </div>
+    <div class="gtab-body" id="gm-devex-body-3">
+      <div class="sc-row"><span class="sc-check">&#10003;</span><span>Read the terms of service and email Devex before collecting anything</span></div>
+      <div class="sc-row"><span class="sc-check">&#10003;</span><span>Until then, JobBridge only links out &mdash; no stored or displayed listings</span></div>
+    </div>
+  </div>
+</div>
+
+<script>
+function show(id, el) {
+  document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  if (el) el.classList.add('active');
+  window.scrollTo(0, 0);
+  if (window.innerWidth <= 900) document.getElementById('sidebar').classList.remove('open');
+}
+function tc(el) {
+  el.classList.toggle('open');
+  const b = el.nextElementSibling;
+  if (b && b.classList.contains('collapse-body')) b.classList.toggle('hidden');
+}
+function openGoal(k) {
+  document.getElementById('gm-' + k).classList.add('open');
+}
+function closeGoal(k) {
+  document.getElementById('gm-' + k).classList.remove('open');
+}
+function goalTab(k, t) {
+  var pfx = '#gm-' + k + ' ';
+  document.querySelectorAll(pfx + '.gtab').forEach(function(x){x.classList.remove('active')});
+  document.querySelectorAll(pfx + '.gtab-body').forEach(function(x){x.classList.remove('active')});
+  document.getElementById('gm-' + k + '-tab-' + t).classList.add('active');
+  document.getElementById('gm-' + k + '-body-' + t).classList.add('active');
+}
+document.addEventListener('keydown', function(e) {
+  if (e.key === 'Escape') {
+    document.querySelectorAll('.goal-modal-overlay.open').forEach(function(o) {
+      o.classList.remove('open');
+    });
+  }
+});
+</script>
+</body>
+</html>
