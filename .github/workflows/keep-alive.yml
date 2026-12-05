@@ -1,0 +1,15 @@
+name: Keep Render service awake
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Random delay then ping Jobridge
+        run: |
+          sleep $(( RANDOM % 300 ))
+          curl -fsS https://jobridge.onrender.com/ > /dev/null
